@@ -1,133 +1,304 @@
+
 package com.playerr.media
 
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.common.PlaybackParameters
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.ItemTouchHelper
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.common.util.concurrent.ListenableFuture
 
 class MainActivity : AppCompatActivity() {
-    private var player: ExoPlayer? = null
-    private lateinit var playerView: PlayerView
-    private lateinit var status: TextView
-    private lateinit var playButton: MaterialButton
-    private lateinit var speedButton: MaterialButton
-    private lateinit var repeatButton: MaterialButton
-    private var locked = false
-    private var speedIndex = 0
-    private val speeds = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-    private var repeatOn = false
-    private val handler = Handler(Looper.getMainLooper())
 
-    private val openMedia = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            play(it)
+    private var controller: MediaController? = null
+    private lateinit var controllerFuture: ListenableFuture<MediaController>
+
+    private lateinit var playerView: PlayerView
+    private lateinit var playlistAdapter: PlaylistAdapter
+    private lateinit var playlist: RecyclerView
+    private lateinit var status: TextView
+    private lateinit var audioButton: MaterialButton
+
+    private var audioMode = false
+    private val mediaItems = mutableListOf<MediaItem>()
+
+    private val openFiles =
+        registerForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments()
+        ) { uris ->
+
+            if (uris.isNotEmpty()) {
+                uris.forEach { uri ->
+                    try {
+                        contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    } catch (_: Exception) {
+                        // Some document providers do not support persistence.
+                    }
+
+                    val name = uri.lastPathSegment ?: "Media file"
+
+                    val item = MediaItem.Builder()
+                        .setUri(uri)
+                        .setMediaMetadata(
+                            MediaMetadata.Builder()
+                                .setTitle(name)
+                                .build()
+                        )
+                        .build()
+
+                    mediaItems.add(item)
+                    playlistAdapter.addItem(uri, name)
+                }
+
+                controller?.addMediaItems(
+                    mediaItems.takeLast(uris.size)
+                )
+
+                if (controller?.mediaItemCount == uris.size) {
+                    controller?.prepare()
+                    controller?.play()
+                }
+
+                status.text = "${mediaItems.size} files in playlist"
+            }
         }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         window.statusBarColor = Color.WHITE
         window.navigationBarColor = Color.WHITE
         window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+
         buildScreen()
+        connectPlayer()
+    }
+
+    private fun connectPlayer() {
+        val token = SessionToken(
+            this,
+            ComponentName(this, PlaybackService::class.java)
+        )
+
+        controllerFuture =
+            MediaController.Builder(this, token).buildAsync()
+
+        controllerFuture.addListener({
+            try {
+                controller = controllerFuture.get()
+                playerView.player = controller
+
+                controller?.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        status.text =
+                            if (isPlaying) "Playing" else "Paused"
+                    }
+                })
+            } catch (e: Exception) {
+                status.text = "Player connection failed: ${e.message}"
+            }
+        }, mainExecutor)
     }
 
     private fun buildScreen() {
+
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(16, 16, 16, 16)
             setBackgroundColor(Color.rgb(247, 249, 255))
-            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        val header = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            orientation = LinearLayout.HORIZONTAL
+
+        val title = TextView(this).apply {
+            text = "Player-R"
+            textSize = 27f
+            setTextColor(Color.rgb(22, 32, 65))
+            setTypeface(null, 1)
         }
-        val logo = ImageView(this).apply {
-            setImageResource(R.drawable.ic_playerr_logo)
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-        }
-        val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
-        titleBox.addView(TextView(this).apply {
-            text = "Player-R"; textSize = 25f; setTextColor(Color.rgb(22, 32, 65)); setTypeface(null, 1)
-        })
-        titleBox.addView(TextView(this).apply {
-            text = "Play More... Feel Better"; textSize = 12f; setTextColor(Color.GRAY)
-        })
-        header.addView(logo)
-        header.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
-        val choose = button("＋  Open video / audio") { openMedia.launch(arrayOf("video/*", "audio/*")) }
-        header.addView(choose)
-        page.addView(header)
+        page.addView(title)
 
         status = TextView(this).apply {
-            text = "Choose a video or audio file to start"
-            textSize = 14f; setTextColor(Color.DKGRAY)
-            setPadding(0, dp(16), 0, dp(10))
+            text = "Ready to play"
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, 12, 0, 12)
         }
         page.addView(status)
 
+        val openButton = makeButton("＋ Add Audio / Video") {
+            openFiles.launch(arrayOf("video/*", "audio/*"))
+        }
+        page.addView(openButton)
+
         val card = MaterialCardView(this).apply {
-            radius = dp(18).toFloat()
-            cardElevation = dp(3).toFloat()
+            radius = 18f
+            cardElevation = 3f
             setCardBackgroundColor(Color.BLACK)
         }
+
         playerView = PlayerView(this).apply {
             useController = true
             controllerAutoShow = true
-            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
         }
-        card.addView(playerView, android.view.ViewGroup.LayoutParams(-1, dp(230)))
-        val cardParams = LinearLayout.LayoutParams(-1, dp(230))
-        page.addView(card, cardParams)
 
-        val controlsTitle = TextView(this).apply {
-            text = "PLAYER CONTROLS"; textSize = 12f; setTypeface(null, 1)
-            setTextColor(Color.rgb(80, 85, 110)); setPadding(0, dp(18), 0, dp(8))
+        card.addView(
+            playerView,
+            android.view.ViewGroup.LayoutParams(
+                -1,
+                dp(220)
+            )
+        )
+
+        page.addView(
+            card,
+            LinearLayout.LayoutParams(-1, dp(220)).apply {
+                topMargin = dp(12)
+            }
+        )
+
+        audioButton = makeButton("Audio Mode: Off") {
+            audioMode = !audioMode
+            playerView.visibility =
+                if (audioMode) View.GONE else View.VISIBLE
+
+            audioButton.text =
+                if (audioMode) "Audio Mode: On" else "Audio Mode: Off"
         }
-        page.addView(controlsTitle)
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        playButton = button("▶  Play") { togglePlay() }
-        speedButton = button("1.0× Speed") { changeSpeed() }
-        row1.addView(playButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
-        row1.addView(speedButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
-        page.addView(row1)
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        repeatButton = button("Repeat: Off") { toggleRepeat() }
-        val lockButton = button("🔒 Lock controls") { toggleLock() }
-        row2.addView(repeatButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
-        row2.addView(lockButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
-        page.addView(row2)
+        page.addView(audioButton)
 
-        page.addView(TextView(this).apply {
-            text = "Tip: Use the three-dot menu in the video controls for more playback options."
-            textSize = 12f; setTextColor(Color.GRAY); setPadding(0, dp(16), 0, 0)
-        })
+        val playButton = makeButton("▶ Play / Pause") {
+            controller?.let {
+                if (it.isPlaying) it.pause() else it.play()
+            }
+        }
+        page.addView(playButton)
+
+        val speedButton = makeButton("Playback Speed: 1.0x") {
+            val p = controller ?: return@makeButton
+
+            val next = when {
+                p.playbackParameters.speed < 0.75f -> 1f
+                p.playbackParameters.speed < 1f -> 1.25f
+                p.playbackParameters.speed < 1.25f -> 1.5f
+                p.playbackParameters.speed < 1.5f -> 2f
+                else -> 0.5f
+            }
+
+            p.setPlaybackSpeed(next)
+            speedButtonText = "Playback Speed: ${next}x"
+        }
+        page.addView(speedButton)
+
+        val playlistTitle = TextView(this).apply {
+            text = "MY PLAYLIST"
+            textSize = 16f
+            setTypeface(null, 1)
+            setTextColor(Color.rgb(22, 32, 65))
+            setPadding(0, 18, 0, 8)
+        }
+        page.addView(playlistTitle)
+
+        playlist = RecyclerView(this).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            isNestedScrollingEnabled = false
+        }
+
+        playlistAdapter = PlaylistAdapter(
+            onPlay = { position ->
+                controller?.seekTo(position, 0)
+                controller?.play()
+            },
+            onMove = { from, to ->
+                if (from in mediaItems.indices &&
+                    to in mediaItems.indices
+                ) {
+                    val item = mediaItems.removeAt(from)
+                    mediaItems.add(to, item)
+                    controller?.moveMediaItem(from, to)
+                }
+            },
+            onRemove = { position ->
+                if (position in mediaItems.indices) {
+                    mediaItems.removeAt(position)
+                    controller?.removeMediaItem(position)
+                }
+            }
+        )
+
+        playlist.adapter = playlistAdapter
+
+        val touchCallback =
+            object : ItemTouchHelper.SimpleCallback(
+                ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+                0
+            ) {
+                override fun onMove(
+                    recyclerView: RecyclerView,
+                    viewHolder: RecyclerView.ViewHolder,
+                    target: RecyclerView.ViewHolder
+                ): Boolean {
+                    playlistAdapter.moveItem(
+                        viewHolder.bindingAdapterPosition,
+                        target.bindingAdapterPosition
+                    )
+                    return true
+                }
+
+                override fun onSwiped(
+                    viewHolder: RecyclerView.ViewHolder,
+                    direction: Int
+                ) {}
+            }
+
+        ItemTouchHelper(touchCallback).attachToRecyclerView(playlist)
+
+        page.addView(
+            playlist,
+            LinearLayout.LayoutParams(-1, dp(350))
+        )
+
+        val clearButton = makeButton("Clear Playlist") {
+            controller?.clearMediaItems()
+            mediaItems.clear()
+            playlistAdapter.clear()
+            status.text = "Playlist cleared"
+        }
+        page.addView(clearButton)
+
         val scroll = ScrollView(this)
         scroll.addView(page)
         setContentView(scroll)
     }
 
-    private fun button(label: String, action: () -> Unit): MaterialButton {
+    private var speedButtonText: String = ""
+
+    private fun makeButton(
+        label: String,
+        action: () -> Unit
+    ): MaterialButton {
         return MaterialButton(this).apply {
             text = label
             isAllCaps = false
-            textSize = 13f
+            textSize = 14f
             cornerRadius = dp(14)
             setBackgroundColor(Color.rgb(30, 91, 245))
             setTextColor(Color.WHITE)
@@ -135,63 +306,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun play(uri: Uri) {
-        if (player == null) {
-            player = ExoPlayer.Builder(this).build().also { exo ->
-                playerView.player = exo
-                exo.addListener(object : Player.Listener {
-                    override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        playButton.text = if (isPlaying) "Ⅱ  Pause" else "▶  Play"
-                    }
-                })
-            }
-        }
-        player?.apply {
-            setMediaItem(MediaItem.fromUri(uri))
-            prepare()
-            playWhenReady = true
-        }
-        status.text = "Now playing: ${uri.lastPathSegment ?: "Selected media"}"
-    }
-
-    private fun togglePlay() {
-        val p = player ?: run {
-            openMedia.launch(arrayOf("video/*", "audio/*")); return
-        }
-        if (p.isPlaying) p.pause() else p.play()
-    }
-
-    private fun changeSpeed() {
-        speedIndex = (speedIndex + 1) % speeds.size
-        val value = speeds[speedIndex]
-        player?.setPlaybackParameters(PlaybackParameters(value))
-        speedButton.text = "${value}× Speed"
-    }
-
-    private fun toggleRepeat() {
-        repeatOn = !repeatOn
-        player?.repeatMode = if (repeatOn) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        repeatButton.text = if (repeatOn) "Repeat: One" else "Repeat: Off"
-    }
-
-    private fun toggleLock() {
-        locked = !locked
-        playerView.useController = !locked
-        Toast.makeText(this, if (locked) "Player controls locked" else "Player controls unlocked", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    override fun onStop() {
-        super.onStop()
-        player?.pause()
-    }
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
         playerView.player = null
-        player?.release()
-        player = null
-        handler.removeCallbacksAndMessages(null)
+
+        if (::controllerFuture.isInitialized) {
+            MediaController.releaseFuture(controllerFuture)
+        }
+
+        controller = null
         super.onDestroy()
     }
 }
