@@ -682,7 +682,9 @@ class MainActivity : AppCompatActivity() {
     private fun changeSpeed() {
         speedIndex = (speedIndex + 1) % speeds.size
         val speed = speeds[speedIndex]
-        controller?.setPlaybackSpeed(speed)
+        controller?.setPlaybackParameters(
+        PlaybackParameters(speed)
+    )
         Toast.makeText(this, "Speed: ${speed}x", Toast.LENGTH_SHORT).show()
     }
 
