@@ -1,4 +1,7 @@
-
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
 android {
     namespace = "com.playerr.media"
     compileSdk = 35
