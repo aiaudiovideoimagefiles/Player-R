@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -29,56 +30,73 @@ class MainActivity : AppCompatActivity() {
     private lateinit var controllerFuture: ListenableFuture<MediaController>
 
     private lateinit var playerView: PlayerView
+    private lateinit var playerCard: MaterialCardView
     private lateinit var playlistAdapter: PlaylistAdapter
     private lateinit var playlist: RecyclerView
     private lateinit var status: TextView
     private lateinit var audioButton: MaterialButton
+    private lateinit var speedButton: MaterialButton
 
     private var audioMode = false
     private val mediaItems = mutableListOf<MediaItem>()
+    private var speedIndex = 2
+
+    private val speeds = floatArrayOf(
+        0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f
+    )
 
     private val openFiles =
         registerForActivityResult(
             ActivityResultContracts.OpenMultipleDocuments()
-        ) { uris ->
+        ) { uris: List<Uri> ->
 
-            if (uris.isNotEmpty()) {
-                uris.forEach { uri ->
-                    try {
-                        contentResolver.takePersistableUriPermission(
-                            uri,
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
-                    } catch (_: Exception) {
-                        // Some document providers do not support persistence.
-                    }
+            if (uris.isEmpty()) return@registerForActivityResult
 
-                    val name = uri.lastPathSegment ?: "Media file"
+            val newItems = mutableListOf<MediaItem>()
 
-                    val item = MediaItem.Builder()
-                        .setUri(uri)
-                        .setMediaMetadata(
-                            MediaMetadata.Builder()
-                                .setTitle(name)
-                                .build()
-                        )
-                        .build()
+            uris.forEach { uri ->
 
-                    mediaItems.add(item)
-                    playlistAdapter.addItem(uri, name)
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: Exception) {
+                    // Temporary access may still work for this session.
                 }
 
-                controller?.addMediaItems(
-                    mediaItems.takeLast(uris.size)
-                )
+                val name = uri.lastPathSegment
+                    ?.substringAfterLast('/')
+                    ?: "Media file"
 
-                if (controller?.mediaItemCount == uris.size) {
-                    controller?.prepare()
-                    controller?.play()
-                }
+                val item = MediaItem.Builder()
+                    .setUri(uri)
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(name)
+                            .build()
+                    )
+                    .build()
 
-                status.text = "${mediaItems.size} files in playlist"
+                mediaItems.add(item)
+                newItems.add(item)
+                playlistAdapter.addItem(uri, name)
             }
+
+            val p = controller
+
+            if (p != null) {
+                val wasEmpty = p.mediaItemCount == 0
+
+                p.addMediaItems(newItems)
+
+                if (wasEmpty) {
+                    p.prepare()
+                    p.play()
+                }
+            }
+
+            status.text = "${mediaItems.size} files in playlist"
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +104,7 @@ class MainActivity : AppCompatActivity() {
 
         window.statusBarColor = Color.WHITE
         window.navigationBarColor = Color.WHITE
+
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
             View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -95,6 +114,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun connectPlayer() {
+
         val token = SessionToken(
             this,
             ComponentName(this, PlaybackService::class.java)
@@ -104,19 +124,44 @@ class MainActivity : AppCompatActivity() {
             MediaController.Builder(this, token).buildAsync()
 
         controllerFuture.addListener({
+
+            if (isFinishing || isDestroyed) return@addListener
+
             try {
                 controller = controllerFuture.get()
+
                 playerView.player = controller
 
                 controller?.addListener(object : Player.Listener {
+
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         status.text =
                             if (isPlaying) "Playing" else "Paused"
                     }
+
+                    override fun onMediaItemTransition(
+                        mediaItem: MediaItem?,
+                        reason: Int
+                    ) {
+                        status.text =
+                            mediaItem?.mediaMetadata?.title?.toString()
+                                ?: "Ready to play"
+                    }
                 })
+
+                // Add files selected before player connection.
+                if (mediaItems.isNotEmpty() &&
+                    controller?.mediaItemCount == 0
+                ) {
+                    controller?.setMediaItems(mediaItems)
+                    controller?.prepare()
+                    controller?.play()
+                }
+
             } catch (e: Exception) {
-                status.text = "Player connection failed: ${e.message}"
+                status.text = "Player connection failed"
             }
+
         }, mainExecutor)
     }
 
@@ -124,7 +169,7 @@ class MainActivity : AppCompatActivity() {
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(16, 16, 16, 16)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             setBackgroundColor(Color.rgb(247, 249, 255))
         }
 
@@ -140,7 +185,7 @@ class MainActivity : AppCompatActivity() {
             text = "Ready to play"
             textSize = 14f
             setTextColor(Color.DKGRAY)
-            setPadding(0, 12, 0, 12)
+            setPadding(0, dp(12), 0, dp(12))
         }
         page.addView(status)
 
@@ -149,9 +194,9 @@ class MainActivity : AppCompatActivity() {
         }
         page.addView(openButton)
 
-        val card = MaterialCardView(this).apply {
-            radius = 18f
-            cardElevation = 3f
+        playerCard = MaterialCardView(this).apply {
+            radius = dp(18).toFloat()
+            cardElevation = dp(3).toFloat()
             setCardBackgroundColor(Color.BLACK)
         }
 
@@ -160,7 +205,7 @@ class MainActivity : AppCompatActivity() {
             controllerAutoShow = true
         }
 
-        card.addView(
+        playerCard.addView(
             playerView,
             android.view.ViewGroup.LayoutParams(
                 -1,
@@ -169,43 +214,61 @@ class MainActivity : AppCompatActivity() {
         )
 
         page.addView(
-            card,
+            playerCard,
             LinearLayout.LayoutParams(-1, dp(220)).apply {
                 topMargin = dp(12)
             }
         )
 
         audioButton = makeButton("Audio Mode: Off") {
+
             audioMode = !audioMode
-            playerView.visibility =
+
+            playerCard.visibility =
                 if (audioMode) View.GONE else View.VISIBLE
 
             audioButton.text =
-                if (audioMode) "Audio Mode: On" else "Audio Mode: Off"
+                if (audioMode) "Audio Mode: On"
+                else "Audio Mode: Off"
         }
+
         page.addView(audioButton)
 
         val playButton = makeButton("▶ Play / Pause") {
-            controller?.let {
-                if (it.isPlaying) it.pause() else it.play()
+
+            val p = controller
+
+            if (p == null) {
+                Toast.makeText(
+                    this,
+                    "Player is connecting. Please wait.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            } else {
+                if (p.isPlaying) p.pause() else p.play()
             }
         }
+
         page.addView(playButton)
 
-        val speedButton = makeButton("Playback Speed: 1.0x") {
-            val p = controller ?: return@makeButton
+        speedButton = makeButton("Playback Speed: 1.0x") {
 
-            val next = when {
-                p.playbackParameters.speed < 0.75f -> 1f
-                p.playbackParameters.speed < 1f -> 1.25f
-                p.playbackParameters.speed < 1.25f -> 1.5f
-                p.playbackParameters.speed < 1.5f -> 2f
-                else -> 0.5f
+            val p = controller
+
+            if (p != null) {
+                speedIndex = (speedIndex + 1) % speeds.size
+
+                val speed = speeds[speedIndex]
+
+                p.setPlaybackParameters(
+                    PlaybackParameters(speed)
+                )
+
+                speedButton.text =
+                    "Playback Speed: ${speed}x"
             }
-
-            p.setPlaybackSpeed(next)
-            speedButtonText = "Playback Speed: ${next}x"
         }
+
         page.addView(speedButton)
 
         val playlistTitle = TextView(this).apply {
@@ -213,8 +276,9 @@ class MainActivity : AppCompatActivity() {
             textSize = 16f
             setTypeface(null, 1)
             setTextColor(Color.rgb(22, 32, 65))
-            setPadding(0, 18, 0, 8)
+            setPadding(0, dp(18), 0, dp(8))
         }
+
         page.addView(playlistTitle)
 
         playlist = RecyclerView(this).apply {
@@ -223,20 +287,37 @@ class MainActivity : AppCompatActivity() {
         }
 
         playlistAdapter = PlaylistAdapter(
+
             onPlay = { position ->
-                controller?.seekTo(position, 0)
-                controller?.play()
+
+                controller?.let { p ->
+                    if (position in 0 until p.mediaItemCount) {
+                        p.seekTo(position, 0)
+                        p.play()
+                    }
+                }
             },
+
             onMove = { from, to ->
+
                 if (from in mediaItems.indices &&
                     to in mediaItems.indices
                 ) {
                     val item = mediaItems.removeAt(from)
                     mediaItems.add(to, item)
-                    controller?.moveMediaItem(from, to)
+
+                    controller?.let { p ->
+                        if (from < p.mediaItemCount &&
+                            to < p.mediaItemCount
+                        ) {
+                            p.moveMediaItem(from, to)
+                        }
+                    }
                 }
             },
+
             onRemove = { position ->
+
                 if (position in mediaItems.indices) {
                     mediaItems.removeAt(position)
                     controller?.removeMediaItem(position)
@@ -251,15 +332,21 @@ class MainActivity : AppCompatActivity() {
                 ItemTouchHelper.UP or ItemTouchHelper.DOWN,
                 0
             ) {
+
                 override fun onMove(
                     recyclerView: RecyclerView,
                     viewHolder: RecyclerView.ViewHolder,
                     target: RecyclerView.ViewHolder
                 ): Boolean {
-                    playlistAdapter.moveItem(
-                        viewHolder.bindingAdapterPosition,
-                        target.bindingAdapterPosition
-                    )
+
+                    val from = viewHolder.bindingAdapterPosition
+                    val to = target.bindingAdapterPosition
+
+                    if (from == RecyclerView.NO_POSITION ||
+                        to == RecyclerView.NO_POSITION
+                    ) return false
+
+                    playlistAdapter.moveItem(from, to)
                     return true
                 }
 
@@ -269,7 +356,8 @@ class MainActivity : AppCompatActivity() {
                 ) {}
             }
 
-        ItemTouchHelper(touchCallback).attachToRecyclerView(playlist)
+        ItemTouchHelper(touchCallback)
+            .attachToRecyclerView(playlist)
 
         page.addView(
             playlist,
@@ -277,24 +365,27 @@ class MainActivity : AppCompatActivity() {
         )
 
         val clearButton = makeButton("Clear Playlist") {
+
             controller?.clearMediaItems()
             mediaItems.clear()
             playlistAdapter.clear()
+
             status.text = "Playlist cleared"
         }
+
         page.addView(clearButton)
 
         val scroll = ScrollView(this)
         scroll.addView(page)
+
         setContentView(scroll)
     }
-
-    private var speedButtonText: String = ""
 
     private fun makeButton(
         label: String,
         action: () -> Unit
     ): MaterialButton {
+
         return MaterialButton(this).apply {
             text = label
             isAllCaps = false
@@ -306,17 +397,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
 
     override fun onDestroy() {
-        playerView.player = null
+
+        if (::playerView.isInitialized) {
+            playerView.player = null
+        }
 
         if (::controllerFuture.isInitialized) {
             MediaController.releaseFuture(controllerFuture)
         }
 
         controller = null
+
         super.onDestroy()
     }
 }
