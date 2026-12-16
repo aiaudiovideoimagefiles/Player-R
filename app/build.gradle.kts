@@ -8,7 +8,7 @@ android {
     defaultConfig {
         applicationId = "com.playerr.media"
         minSdk = 23
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
     }
