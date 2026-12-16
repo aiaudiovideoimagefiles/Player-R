@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -80,10 +81,12 @@ class MainActivity : AppCompatActivity() {
                         uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION
                     )
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                }
 
                 val name = getFileName(uri)
                 val type = contentResolver.getType(uri) ?: ""
+
                 files.add(
                     Entry(uri, name, type.startsWith("video/"))
                 )
@@ -95,8 +98,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         window.statusBarColor = Color.rgb(247, 248, 255)
         window.navigationBarColor = Color.BLACK
+
         showHome()
         connectPlayer()
         handler.post(progressRunnable)
@@ -116,7 +121,9 @@ class MainActivity : AppCompatActivity() {
 
             try {
                 controller = controllerFuture.get()
+
                 controller?.addListener(object : Player.Listener {
+
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         updatePlayerButtons()
                     }
@@ -128,7 +135,9 @@ class MainActivity : AppCompatActivity() {
                         updateTitle()
                     }
                 })
+
                 syncPlaylist()
+
             } catch (_: Exception) {
                 Toast.makeText(
                     this,
@@ -141,6 +150,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncPlaylist() {
         val p = controller ?: return
+
         if (files.isEmpty()) {
             p.clearMediaItems()
             return
@@ -163,12 +173,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun getFileName(uri: Uri): String {
         var name = "Media file"
+
         contentResolver.query(uri, null, null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+
             if (index >= 0 && cursor.moveToFirst()) {
                 name = cursor.getString(index) ?: name
             }
         }
+
         return name
     }
 
@@ -213,9 +226,11 @@ class MainActivity : AppCompatActivity() {
         header.addView(heading)
         page.addView(header)
 
-        page.addView(text("Play More... Feel Better.", 14f, Color.DKGRAY).apply {
-            setPadding(0, 0, 0, dp(18))
-        })
+        page.addView(
+            text("Play More... Feel Better.", 14f, Color.DKGRAY).apply {
+                setPadding(0, 0, 0, dp(18))
+            }
+        )
 
         val add = button("＋  Add Audio / Video") {
             openFiles.launch(arrayOf("video/*", "audio/*"))
@@ -242,6 +257,7 @@ class MainActivity : AppCompatActivity() {
                 }
             )
         }
+
         page.addView(tabs)
 
         val videoCount = files.count { it.isVideo }
@@ -268,6 +284,7 @@ class MainActivity : AppCompatActivity() {
                 setMargins(dp(6), 0, 0, 0)
             }
         )
+
         page.addView(stats)
 
         val stats2 = LinearLayout(this).apply {
@@ -292,6 +309,7 @@ class MainActivity : AppCompatActivity() {
                 setMargins(dp(6), 0, 0, 0)
             }
         )
+
         page.addView(stats2)
 
         page.addView(sectionTitle("Continue Watching"))
@@ -307,7 +325,7 @@ class MainActivity : AppCompatActivity() {
                     "▶  $currentTitle"
                 }
             ) {
-                if (controller?.mediaItemCount ?: 0 > 0) {
+                if ((controller?.mediaItemCount ?: 0) > 0) {
                     openPlayer(controller?.currentMediaItemIndex ?: 0)
                 } else {
                     chooseFiles()
@@ -316,6 +334,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         page.addView(sectionTitle("My Playlists"))
+
         page.addView(
             button("♡  My Playlist  •  ${files.size} items") {
                 showFileList(null)
@@ -323,6 +342,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         page.addView(sectionTitle("Quick Settings"))
+
         page.addView(
             button("⚙  Player Settings") {
                 showSettings()
@@ -337,8 +357,8 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(24), 0, dp(12))
             setOnClickListener { showSettings() }
         }
-        page.addView(bottom)
 
+        page.addView(bottom)
         setContentView(scroll)
     }
 
@@ -356,13 +376,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         page.addView(button("←  Back to Home") { showHome() })
-        page.addView(sectionTitle(
-            when (videoOnly) {
-                true -> "Videos"
-                false -> "Audio"
-                else -> "All Media"
-            }
-        ))
+
+        page.addView(
+            sectionTitle(
+                when (videoOnly) {
+                    true -> "Videos"
+                    false -> "Audio"
+                    else -> "All Media"
+                }
+            )
+        )
 
         filtered.forEach { entry ->
             page.addView(
@@ -393,8 +416,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun openPlayer(index: Int) {
         val p = controller
+
         if (p == null) {
-            Toast.makeText(this, "Player is connecting...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "Player is connecting...",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
@@ -403,9 +431,12 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (p.mediaItemCount != files.size) syncPlaylist()
+        if (p.mediaItemCount != files.size) {
+            syncPlaylist()
+        }
 
         val safeIndex = index.coerceIn(0, files.lastIndex)
+
         p.seekTo(safeIndex, 0)
         p.play()
 
@@ -439,6 +470,7 @@ class MainActivity : AppCompatActivity() {
         titleText = text("Player-R", 16f, Color.WHITE)
         titleText.maxLines = 1
         titleText.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+
         top.addView(
             titleText,
             LinearLayout.LayoutParams(0, dp(48), 1f)
@@ -460,41 +492,59 @@ class MainActivity : AppCompatActivity() {
 
         root.addView(
             playerView,
-            LinearLayout.LayoutParams(
-                -1, 0, 1f
-            )
+            LinearLayout.LayoutParams(-1, 0, 1f)
         )
 
         playerView.player = controller
 
-        timeText = text("00:00                         00:00", 13f, Color.WHITE)
+        timeText = text(
+            "00:00                         00:00",
+            13f,
+            Color.WHITE
+        )
+
         timeText.setPadding(dp(8), dp(8), dp(8), dp(2))
         root.addView(timeText)
 
         seekBar = SeekBar(this).apply {
             max = 1000
+
             progressTintList =
-                android.content.res.ColorStateList.valueOf(Color.rgb(255, 105, 25))
+                android.content.res.ColorStateList.valueOf(
+                    Color.rgb(255, 105, 25)
+                )
+
             thumbTintList =
-                android.content.res.ColorStateList.valueOf(Color.rgb(255, 105, 25))
+                android.content.res.ColorStateList.valueOf(
+                    Color.rgb(255, 105, 25)
+                )
 
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(
-                    bar: SeekBar?,
-                    progress: Int,
-                    fromUser: Boolean
-                ) {}
+            setOnSeekBarChangeListener(
+                object : SeekBar.OnSeekBarChangeListener {
 
-                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                    override fun onProgressChanged(
+                        bar: SeekBar?,
+                        progress: Int,
+                        fromUser: Boolean
+                    ) {
+                    }
 
-                override fun onStopTrackingTouch(bar: SeekBar?) {
-                    val duration = controller?.duration ?: 0L
-                    if (duration > 0 && duration != C.TIME_UNSET) {
-                        controller?.seekTo(duration * (bar?.progress ?: 0) / 1000)
+                    override fun onStartTrackingTouch(bar: SeekBar?) {
+                    }
+
+                    override fun onStopTrackingTouch(bar: SeekBar?) {
+                        val duration = controller?.duration ?: 0L
+
+                        if (duration > 0 && duration != C.TIME_UNSET) {
+                            controller?.seekTo(
+                                duration * (bar?.progress ?: 0) / 1000
+                            )
+                        }
                     }
                 }
-            })
+            )
         }
+
         root.addView(seekBar)
 
         controls = LinearLayout(this).apply {
@@ -507,12 +557,18 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        mainControls.addView(smallButton("↶ 10") {
-            seekBy(-10_000)
-        })
-        mainControls.addView(smallButton("◀") {
-            controller?.seekToPreviousMediaItem()
-        })
+        mainControls.addView(
+            smallButton("↶ 10") {
+                seekBy(-10_000)
+            }
+        )
+
+        mainControls.addView(
+            smallButton("◀") {
+                controller?.seekToPreviousMediaItem()
+            }
+        )
+
         mainControls.addView(
             button("▶ / Ⅱ") {
                 controller?.let {
@@ -522,12 +578,18 @@ class MainActivity : AppCompatActivity() {
             },
             LinearLayout.LayoutParams(0, dp(54), 1f)
         )
-        mainControls.addView(smallButton("▶") {
-            controller?.seekToNextMediaItem()
-        })
-        mainControls.addView(smallButton("10 ↷") {
-            seekBy(10_000)
-        })
+
+        mainControls.addView(
+            smallButton("▶") {
+                controller?.seekToNextMediaItem()
+            }
+        )
+
+        mainControls.addView(
+            smallButton("10 ↷") {
+                seekBy(10_000)
+            }
+        )
 
         controls.addView(mainControls)
 
@@ -536,9 +598,23 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        extraControls.addView(smallButton("🔒") { toggleLock() })
-        extraControls.addView(smallButton("1.0x") { changeSpeed() })
-        extraControls.addView(smallButton("⋮ More") { showPlayerMenu(it) })
+        extraControls.addView(
+            smallButton("🔒") {
+                toggleLock()
+            }
+        )
+
+        extraControls.addView(
+            smallButton("1.0x") {
+                changeSpeed()
+            }
+        )
+
+        extraControls.addView(
+            smallButton("⋮ More") {
+                showPlayerMenu(it)
+            }
+        )
 
         controls.addView(extraControls)
         root.addView(controls)
@@ -548,10 +624,12 @@ class MainActivity : AppCompatActivity() {
             controls.visibility = View.VISIBLE
             lockButton.visibility = View.GONE
         }
+
         lockButton.visibility = View.GONE
         root.addView(lockButton)
 
         setContentView(root)
+
         updateTitle()
         updateProgress()
         updatePlayerButtons()
@@ -559,6 +637,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateTitle() {
         if (!::titleText.isInitialized) return
+
         titleText.text = controller?.currentMediaItem
             ?.mediaMetadata?.title?.toString() ?: "Player-R"
     }
@@ -569,14 +648,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateProgress() {
         val p = controller ?: return
-        if (!::seekBar.isInitialized || !::timeText.isInitialized) return
+
+        if (!::seekBar.isInitialized || !::timeText.isInitialized) {
+            return
+        }
 
         val duration = p.duration
         val position = p.currentPosition.coerceAtLeast(0L)
 
         if (duration > 0 && duration != C.TIME_UNSET) {
             seekBar.progress =
-                ((position * 1000L) / duration).toInt().coerceIn(0, 1000)
+                ((position * 1000L) / duration)
+                    .toInt()
+                    .coerceIn(0, 1000)
         }
 
         timeText.text =
@@ -589,26 +673,42 @@ class MainActivity : AppCompatActivity() {
 
     private fun formatTime(ms: Long): String {
         if (ms < 0 || ms == C.TIME_UNSET) return "--:--"
+
         val total = ms / 1000
         val hours = total / 3600
         val minutes = (total % 3600) / 60
         val seconds = total % 60
 
         return if (hours > 0) {
-            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+            String.format(
+                Locale.US,
+                "%d:%02d:%02d",
+                hours,
+                minutes,
+                seconds
+            )
         } else {
-            String.format(Locale.US, "%02d:%02d", minutes, seconds)
+            String.format(
+                Locale.US,
+                "%02d:%02d",
+                minutes,
+                seconds
+            )
         }
     }
 
     private fun seekBy(amount: Long) {
         val p = controller ?: return
         val duration = p.duration
+
         val target = (p.currentPosition + amount).coerceAtLeast(0L)
+
         p.seekTo(
             if (duration > 0 && duration != C.TIME_UNSET) {
                 target.coerceAtMost(duration)
-            } else target
+            } else {
+                target
+            }
         )
     }
 
@@ -635,37 +735,71 @@ class MainActivity : AppCompatActivity() {
         menu.setOnMenuItemClickListener {
             when (it.itemId) {
                 1 -> toggleLock()
+
                 2 -> showSleepTimer()
+
                 3 -> changeSpeed()
+
                 4 -> showJumpDialog()
+
                 5 -> toggleAudioMode()
+
                 6 -> cycleRepeatMode()
+
                 7 -> {
                     pointA = controller?.currentPosition ?: 0L
-                    Toast.makeText(this, "A point set", Toast.LENGTH_SHORT).show()
-                }
-                8 -> {
-                    pointB = controller?.currentPosition ?: 0L
+
                     Toast.makeText(
                         this,
-                        if (pointB > pointA) "B point set" else "Set A before B",
+                        "A point set",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+
+                8 -> {
+                    pointB = controller?.currentPosition ?: 0L
+
+                    Toast.makeText(
+                        this,
+                        if (pointB > pointA) {
+                            "B point set"
+                        } else {
+                            "Set A before B"
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+
                 9 -> {
                     pointA = -1L
                     pointB = -1L
-                    Toast.makeText(this, "A-B repeat cleared", Toast.LENGTH_SHORT).show()
+
+                    Toast.makeText(
+                        this,
+                        "A-B repeat cleared",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
+
                 10 -> {
                     bookmarks.add(controller?.currentPosition ?: 0L)
-                    Toast.makeText(this, "Bookmark added", Toast.LENGTH_SHORT).show()
+
+                    Toast.makeText(
+                        this,
+                        "Bookmark added",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
+
                 11 -> showBookmarks()
+
                 12 -> showVideoInfo()
+
                 13 -> sharePlaylist()
+
                 14 -> showEqualizerInfo()
             }
+
             true
         }
 
@@ -674,25 +808,39 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleLock() {
         if (!::controls.isInitialized) return
+
         locked = !locked
-        controls.visibility = if (locked) View.GONE else View.VISIBLE
-        lockButton.visibility = if (locked) View.VISIBLE else View.GONE
+
+        controls.visibility =
+            if (locked) View.GONE else View.VISIBLE
+
+        lockButton.visibility =
+            if (locked) View.VISIBLE else View.GONE
     }
 
     private fun changeSpeed() {
         speedIndex = (speedIndex + 1) % speeds.size
         val speed = speeds[speedIndex]
+
         controller?.setPlaybackParameters(
-        PlaybackParameters(speed)
-    )
-        Toast.makeText(this, "Speed: ${speed}x", Toast.LENGTH_SHORT).show()
+            PlaybackParameters(speed)
+        )
+
+        Toast.makeText(
+            this,
+            "Speed: ${speed}x",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun toggleAudioMode() {
         audioMode = !audioMode
+
         if (::playerView.isInitialized) {
-            playerView.visibility = if (audioMode) View.INVISIBLE else View.VISIBLE
+            playerView.visibility =
+                if (audioMode) View.INVISIBLE else View.VISIBLE
         }
+
         Toast.makeText(
             this,
             if (audioMode) "Playing as audio" else "Video mode",
@@ -702,6 +850,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun cycleRepeatMode() {
         val p = controller ?: return
+
         p.repeatMode = when (p.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
             Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
@@ -713,28 +862,60 @@ class MainActivity : AppCompatActivity() {
             Player.REPEAT_MODE_ALL -> "Repeat All"
             else -> "Repeat Off"
         }
-        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+
+        Toast.makeText(
+            this,
+            label,
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun showSleepTimer() {
-        val options = arrayOf("15 minutes", "30 minutes", "45 minutes", "60 minutes", "Cancel timer")
+        val options = arrayOf(
+            "15 minutes",
+            "30 minutes",
+            "45 minutes",
+            "60 minutes",
+            "Cancel timer"
+        )
+
         android.app.AlertDialog.Builder(this)
             .setTitle("Sleep Timer")
             .setItems(options) { _, which ->
-                sleepRunnable?.let { handler.removeCallbacks(it) }
+
+                sleepRunnable?.let {
+                    handler.removeCallbacks(it)
+                }
+
                 if (which == 4) {
                     sleepRunnable = null
                     return@setItems
                 }
 
                 val minutes = intArrayOf(15, 30, 45, 60)[which]
+
                 val task = Runnable {
                     controller?.pause()
-                    Toast.makeText(this, "Sleep timer finished", Toast.LENGTH_LONG).show()
+
+                    Toast.makeText(
+                        this,
+                        "Sleep timer finished",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
+
                 sleepRunnable = task
-                handler.postDelayed(task, minutes * 60_000L)
-                Toast.makeText(this, "Timer set: $minutes minutes", Toast.LENGTH_SHORT).show()
+
+                handler.postDelayed(
+                    task,
+                    minutes * 60_000L
+                )
+
+                Toast.makeText(
+                    this,
+                    "Timer set: $minutes minutes",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             .show()
     }
@@ -749,17 +930,31 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Jump to Time")
             .setView(input)
             .setPositiveButton("Go") { _, _ ->
-                val parts = input.text.toString().trim().split(":")
+
+                val parts = input.text.toString()
+                    .trim()
+                    .split(":")
+
                 try {
                     val seconds = when (parts.size) {
-                        2 -> parts[0].toLong() * 60 + parts[1].toLong()
+                        2 -> parts[0].toLong() * 60 +
+                            parts[1].toLong()
+
                         3 -> parts[0].toLong() * 3600 +
-                            parts[1].toLong() * 60 + parts[2].toLong()
+                            parts[1].toLong() * 60 +
+                            parts[2].toLong()
+
                         else -> parts[0].toLong()
                     }
+
                     controller?.seekTo(seconds * 1000)
+
                 } catch (_: Exception) {
-                    Toast.makeText(this, "Invalid time", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this,
+                        "Invalid time",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
             .setNegativeButton("Cancel", null)
@@ -768,7 +963,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun showBookmarks() {
         if (bookmarks.isEmpty()) {
-            Toast.makeText(this, "No bookmarks yet", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "No bookmarks yet",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
@@ -787,6 +986,7 @@ class MainActivity : AppCompatActivity() {
     private fun showVideoInfo() {
         val p = controller ?: return
         val item = p.currentMediaItem
+
         val info = """
             Name: ${item?.mediaMetadata?.title ?: "Unknown"}
             Duration: ${formatTime(p.duration)}
@@ -804,17 +1004,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun sharePlaylist() {
         if (files.isEmpty()) {
-            Toast.makeText(this, "Playlist is empty", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "Playlist is empty",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
 
-        val text = files.joinToString("\n") { it.name }
+        val text = files.joinToString("\n") {
+            it.name
+        }
+
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, "Player-R Playlist")
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        startActivity(Intent.createChooser(intent, "Share playlist"))
+
+        startActivity(
+            Intent.createChooser(intent, "Share playlist")
+        )
     }
 
     private fun showEqualizerInfo() {
@@ -840,11 +1050,16 @@ class MainActivity : AppCompatActivity() {
                     "Clear Playlist"
                 )
             ) { _, which ->
+
                 when (which) {
                     0 -> changeSpeed()
+
                     1 -> cycleRepeatMode()
+
                     2 -> showSleepTimer()
+
                     3 -> chooseFiles()
+
                     4 -> {
                         files.clear()
                         controller?.clearMediaItems()
@@ -863,6 +1078,7 @@ class MainActivity : AppCompatActivity() {
         count: String,
         action: () -> Unit
     ): View {
+
         val card = MaterialCardView(this).apply {
             radius = dp(16).toFloat()
             cardElevation = dp(2).toFloat()
@@ -876,21 +1092,39 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(6), dp(8), dp(6), dp(8))
         }
 
-        content.addView(text(symbol, 28f, Color.rgb(95, 30, 240)))
-        content.addView(text(label, 14f, Color.BLACK))
-        content.addView(text(count, 13f, Color.DKGRAY))
+        content.addView(
+            text(symbol, 28f, Color.rgb(95, 30, 240))
+        )
+
+        content.addView(
+            text(label, 14f, Color.BLACK)
+        )
+
+        content.addView(
+            text(count, 13f, Color.DKGRAY)
+        )
+
         card.addView(content)
+
         return card
     }
 
     private fun sectionTitle(value: String): TextView {
-        return text(value, 19f, Color.rgb(20, 28, 65)).apply {
+        return text(
+            value,
+            19f,
+            Color.rgb(20, 28, 65)
+        ).apply {
             setTypeface(null, 1)
             setPadding(0, dp(20), 0, dp(8))
         }
     }
 
-    private fun text(value: String, size: Float, color: Int): TextView {
+    private fun text(
+        value: String,
+        size: Float,
+        color: Int
+    ): TextView {
         return TextView(this).apply {
             text = value
             textSize = size
@@ -898,7 +1132,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun button(value: String, action: () -> Unit): MaterialButton {
+    private fun button(
+        value: String,
+        action: () -> Unit
+    ): MaterialButton {
+
         return MaterialButton(this).apply {
             text = value
             isAllCaps = false
@@ -907,8 +1145,10 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.rgb(48, 75, 235))
             setTextColor(Color.WHITE)
             setOnClickListener { action() }
+
             layoutParams = LinearLayout.LayoutParams(
-                -1, dp(50)
+                -1,
+                dp(50)
             ).apply {
                 topMargin = dp(7)
                 bottomMargin = dp(7)
@@ -916,7 +1156,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun smallButton(value: String, action: (View) -> Unit): MaterialButton {
+    private fun smallButton(
+        value: String,
+        action: (View) -> Unit
+    ): MaterialButton {
+
         return MaterialButton(this).apply {
             text = value
             isAllCaps = false
@@ -924,12 +1168,15 @@ class MainActivity : AppCompatActivity() {
             cornerRadius = dp(12)
             setBackgroundColor(Color.rgb(30, 30, 30))
             setTextColor(Color.WHITE)
-            setOnClickListener { action(this) }
+            setOnClickListener {
+                action(this)
+            }
         }
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).toInt()
+    }
 
     private fun showImmersiveMode() {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -954,9 +1201,13 @@ class MainActivity : AppCompatActivity() {
             )
         } else {
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_VISIBLE
         }
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        window.clearFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        )
     }
 
     override fun onBackPressed() {
@@ -969,7 +1220,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(progressRunnable)
-        sleepRunnable?.let { handler.removeCallbacks(it) }
+
+        sleepRunnable?.let {
+            handler.removeCallbacks(it)
+        }
 
         if (::playerView.isInitialized) {
             playerView.player = null
@@ -980,6 +1234,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         controller = null
+
         super.onDestroy()
     }
 }
