@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         window.navigationBarColor = Color.BLACK
 
         showHome()
-        //connectPlayer()
+        connectPlayer()
         handler.post(progressRunnable)
     }
 
